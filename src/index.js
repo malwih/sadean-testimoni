@@ -745,6 +745,9 @@ async function forwardForumPost() {
     console.log(`✅ Broadcast order info dikirim ke announcement [${broadcastMessage.url}]`);
   } catch (error) {
     console.error('❌ Gagal mengirim broadcast:', error.message);
+    if (error.errors) {
+      console.error('Error details:', JSON.stringify(error.errors, null, 2));
+    }
   }
 }
 
