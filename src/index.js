@@ -25,6 +25,7 @@ const fs = require('node:fs');
 const store = require('./store');
 const embeds = require('./embeds');
 
+const BRAND = embeds.BRAND;
 const BROADCAST_MESSAGE_FILE = path.join(__dirname, 'broadcast_message_id.json');
 
 function saveBroadcastMessageId(messageId) {
