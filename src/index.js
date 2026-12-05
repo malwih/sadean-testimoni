@@ -686,7 +686,7 @@ async function forwardForumPost() {
 
     const embed = new EmbedBuilder()
       .setColor(0x57f287)
-      .setTitle('� ORDER BARU? INI CARANYA!')
+      .setTitle('🛒 ORDER BARU? INI CARANYA!')
       .setDescription([
         '👋 Hai! Mau order map, system, atau request map? Berikut panduannya:',
         '',
@@ -701,7 +701,7 @@ async function forwardForumPost() {
         '',
         '💚 Terima kasih sudah mempercayai kami!',
       ].join('\n'))
-      .setFooter({ text: `${BRAND} • Update otomatis setiap 30 menit` })
+      .setFooter({ text: BRAND })
       .setTimestamp();
 
     const buttons = new ActionRowBuilder();
