@@ -671,6 +671,20 @@ async function forwardForumPost() {
     return;
   }
 
+  // Check bot permissions
+  const botPermissions = announcementChannel.permissionsFor(client.user);
+  console.log('🔍 Bot permissions in announcement channel:', {
+    SendMessages: botPermissions?.has(PermissionFlagsBits.SendMessages),
+    EmbedLinks: botPermissions?.has(PermissionFlagsBits.EmbedLinks),
+    MentionEveryone: botPermissions?.has(PermissionFlagsBits.MentionEveryone),
+  });
+
+  if (!botPermissions?.has(PermissionFlagsBits.SendMessages)) {
+    console.error('❌ Bot tidak memiliki izin SendMessages di channel announcement.');
+    stopForumForward();
+    return;
+  }
+
   try {
     if (forumForwardMessageId) {
       const oldMessage = await announcementChannel.messages.fetch(forumForwardMessageId).catch(() => null);
@@ -733,6 +747,7 @@ async function forwardForumPost() {
       );
     }
 
+    console.log('📤 Mengirim broadcast ke announcement channel...');
     const broadcastMessage = await announcementChannel.send({
       content: '@everyone',
       embeds: [embed],
