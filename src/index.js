@@ -105,7 +105,7 @@ let broadcastMessageId = null;
 let broadcastTimer = null;
 const BROADCAST_INTERVAL_MS = 30 * 60 * 1000;
 
-let forumForwardEnabled = false;
+let forumForwardEnabled = true;
 let forumForwardedPostIds = new Set();
 let forumForwardMessageId = loadBroadcastMessageId();
 let forumForwardTimer = null;
