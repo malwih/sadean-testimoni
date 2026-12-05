@@ -676,7 +676,11 @@ async function forwardForumPost() {
       const oldMessage = await announcementChannel.messages.fetch(forumForwardMessageId).catch(() => null);
       if (oldMessage) {
         console.log('🗑️ Menghapus pesan broadcast sebelumnya...');
-        await oldMessage.delete().catch(() => null);
+        await oldMessage.delete().catch((err) => {
+          console.error('⚠️ Gagal menghapus pesan lama:', err.message);
+        });
+      } else {
+        console.log('ℹ️ Pesan broadcast lama tidak ditemukan, mungkin sudah dihapus.');
       }
     }
 
