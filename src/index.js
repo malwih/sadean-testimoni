@@ -21,8 +21,41 @@ const {
 } = require('discord.js');
 const path = require('node:path');
 const https = require('node:https');
+const fs = require('node:fs');
 const store = require('./store');
 const embeds = require('./embeds');
+
+const BROADCAST_MESSAGE_FILE = path.join(__dirname, 'broadcast_message_id.json');
+
+function saveBroadcastMessageId(messageId) {
+  try {
+    fs.writeFileSync(BROADCAST_MESSAGE_FILE, JSON.stringify({ messageId }));
+  } catch (error) {
+    console.error('❌ Gagal menyimpan broadcast message ID:', error.message);
+  }
+}
+
+function loadBroadcastMessageId() {
+  try {
+    if (fs.existsSync(BROADCAST_MESSAGE_FILE)) {
+      const data = JSON.parse(fs.readFileSync(BROADCAST_MESSAGE_FILE, 'utf8'));
+      return data.messageId || null;
+    }
+  } catch (error) {
+    console.error('❌ Gagal memuat broadcast message ID:', error.message);
+  }
+  return null;
+}
+
+function clearBroadcastMessageId() {
+  try {
+    if (fs.existsSync(BROADCAST_MESSAGE_FILE)) {
+      fs.unlinkSync(BROADCAST_MESSAGE_FILE);
+    }
+  } catch (error) {
+    console.error('❌ Gagal menghapus broadcast message ID file:', error.message);
+  }
+}
 
 function requiredEnv(name) {
   const value = process.env[name]?.trim();
@@ -63,7 +96,7 @@ const REJECTED_TIMEOUT_MS = 15 * 60 * 1000;
 const ACCEPTED_TIMEOUT_MS = 15 * 60 * 1000;
 const CLOSE_GRACE_MS = 5 * 1000;
 
-let relayEnabled = true;
+let relayEnabled = false;
 const MAX_FILE_SIZE_BYTES = 100 * 1024 * 1024;
 
 let broadcastEnabled = false;
@@ -73,7 +106,7 @@ const BROADCAST_INTERVAL_MS = 30 * 60 * 1000;
 
 let forumForwardEnabled = false;
 let forumForwardedPostIds = new Set();
-let forumForwardMessageId = null;
+let forumForwardMessageId = loadBroadcastMessageId();
 let forumForwardTimer = null;
 const FORUM_FORWARD_INTERVAL_MS = 30 * 60 * 1000;
 
@@ -624,21 +657,13 @@ function stopBroadcast() {
 }
 
 async function forwardForumPost() {
-  if (!config.forumChannelId || !config.announcementChannelId) {
-    console.warn('⚠️ FORUM_CHANNEL_ID atau ANNOUNCEMENT_CHANNEL_ID tidak dikonfigurasi. Forum forward dihentikan.');
+  if (!config.announcementChannelId) {
+    console.warn('⚠️ ANNOUNCEMENT_CHANNEL_ID tidak dikonfigurasi. Forum forward dihentikan.');
     stopForumForward();
     return;
   }
 
-  const forumChannel = await client.channels.fetch(config.forumChannelId).catch(() => null);
   const announcementChannel = await client.channels.fetch(config.announcementChannelId).catch(() => null);
-
-  if (!forumChannel || !forumChannel.isThreadOnly() || !forumChannel.threads) {
-    console.warn('⚠️ Channel forum tidak ditemukan atau bukan forum channel. Forum forward dihentikan.');
-    stopForumForward();
-    return;
-  }
-
   if (!announcementChannel || !announcementChannel.isTextBased() || !announcementChannel.send) {
     console.warn('⚠️ Channel announcement tidak ditemukan atau bukan channel teks. Forum forward dihentikan.');
     stopForumForward();
@@ -646,91 +671,82 @@ async function forwardForumPost() {
   }
 
   try {
-    const activeThreads = await forumChannel.threads.fetchActive();
-    const archivedThreads = await forumChannel.threads.fetchArchived();
-    const allThreads = [...activeThreads.threads.values(), ...archivedThreads.threads.values()];
-
-    const availablePosts = allThreads.filter(thread => !forumForwardedPostIds.has(thread.id));
-
-    if (availablePosts.length === 0) {
-      console.log('ℹ️ Tidak ada postingan forum baru untuk diforward.');
-      if (forumForwardedPostIds.size >= allThreads.length) {
-        forumForwardedPostIds.clear();
-        console.log('🔄 Reset history postingan forum (semua sudah diforward).');
-      }
-      return;
-    }
-
-    const randomPost = availablePosts[Math.floor(Math.random() * availablePosts.length)];
-    const starterMessage = await randomPost.fetchStarterMessage().catch(() => null);
-
-    if (!starterMessage) {
-      console.warn(`⚠️ Gagal mengambil starter message untuk post ${randomPost.id}`);
-      return;
-    }
-
-    const attachments = [];
-    const attachmentUrls = [];
-    for (const attachment of starterMessage.attachments.values()) {
-      try {
-        console.log(`⬇️ Downloading attachment ${attachment.name} (${attachment.size} bytes)...`);
-        const buffer = await downloadAttachment(attachment.url, attachment.name);
-        attachments.push({
-          attachment: buffer,
-          name: attachment.name,
-        });
-        console.log(`✅ Downloaded ${attachment.name}`);
-      } catch (error) {
-        console.error(`❌ Gagal mendownload attachment ${attachment.name}:`, error.message);
-        attachmentUrls.push(attachment.url);
-      }
-    }
-
-    if (attachments.length > 0) {
-      console.log(`📤 Sending ${attachments.length} attachment(s) to announcement...`);
-    }
-
-    if (attachmentUrls.length > 0) {
-      console.log(`📎 Using ${attachmentUrls.length} attachment URL(s) as fallback...`);
-    }
-
     if (forumForwardMessageId) {
       const oldMessage = await announcementChannel.messages.fetch(forumForwardMessageId).catch(() => null);
       if (oldMessage) {
-        console.log('🗑️ Menghapus pesan forward sebelumnya...');
+        console.log('🗑️ Menghapus pesan broadcast sebelumnya...');
         await oldMessage.delete().catch(() => null);
       }
     }
 
-    let content = `@everyone\n\n${starterMessage.content || '*Tidak ada konten teks*'}`;
+    const embed = new EmbedBuilder()
+      .setColor(0x57f287)
+      .setTitle('� ORDER BARU? INI CARANYA!')
+      .setDescription([
+        '👋 Hai! Mau order map, system, atau request map? Berikut panduannya:',
+        '',
+        '**🎫 Buka Ticket Baru**',
+        `Untuk order baru (map/system/request), silakan buka ticket di <#${config.openTicketChannelId || 'channel open-ticket'}>`,
+        '',
+        '**🗺️ Lihat Stock Map**',
+        `Cek map yang tersedia di <#${config.productMapForumId || 'forum product-map'}>`,
+        '',
+        '**⚙️ Lihat ClubKit & System**',
+        `Cek clubkit dan system yang tersedia di <#${config.productSystemForumId || 'forum product-system'}>`,
+        '',
+        '💚 Terima kasih sudah mempercayai kami!',
+      ].join('\n'))
+      .setFooter({ text: `${BRAND} • Update otomatis setiap 30 menit` })
+      .setTimestamp();
+
+    const buttons = new ActionRowBuilder();
     
-    if (attachmentUrls.length > 0) {
-      content += '\n\n**Lampiran:**\n' + attachmentUrls.map(url => url).join('\n');
+    if (config.openTicketChannelId) {
+      buttons.addComponents(
+        new ButtonBuilder()
+          .setLabel('OPEN TICKET')
+          .setStyle(ButtonStyle.Success)
+          .setCustomId(`broadcast_open_ticket:${config.openTicketChannelId}`)
+      );
+    }
+    
+    if (config.productMapForumId) {
+      buttons.addComponents(
+        new ButtonBuilder()
+          .setLabel('PRODUCT MAP')
+          .setStyle(ButtonStyle.Danger)
+          .setCustomId(`broadcast_product_map:${config.productMapForumId}`)
+      );
+    }
+    
+    if (config.productSystemForumId) {
+      buttons.addComponents(
+        new ButtonBuilder()
+          .setLabel('PRODUCT SYSTEM')
+          .setStyle(ButtonStyle.Primary)
+          .setCustomId(`broadcast_product_system:${config.productSystemForumId}`)
+      );
     }
 
-    const forwardMessage = await announcementChannel.send({
-      content: content,
-      files: attachments.length > 0 ? attachments : undefined,
+    const broadcastMessage = await announcementChannel.send({
+      content: '@everyone',
+      embeds: [embed],
+      components: buttons.components.length > 0 ? [buttons] : [],
       allowedMentions: { parse: ['everyone'] },
     });
 
-    forumForwardMessageId = forwardMessage.id;
-    forumForwardedPostIds.add(randomPost.id);
-    console.log(`✅ Forum post "${randomPost.name}" diforward ke announcement [${forwardMessage.url}]`);
-
-    if (forumForwardedPostIds.size >= allThreads.length) {
-      forumForwardedPostIds.clear();
-      console.log('🔄 Reset history postingan forum (semua sudah diforward).');
-    }
+    forumForwardMessageId = broadcastMessage.id;
+    saveBroadcastMessageId(broadcastMessage.id);
+    console.log(`✅ Broadcast order info dikirim ke announcement [${broadcastMessage.url}]`);
   } catch (error) {
-    console.error('❌ Gagal forward forum post:', error.message);
+    console.error('❌ Gagal mengirim broadcast:', error.message);
   }
 }
 
 function startForumForward() {
   if (forumForwardTimer) return;
-  if (!config.forumChannelId || !config.announcementChannelId) {
-    console.warn('⚠️ FORUM_CHANNEL_ID atau ANNOUNCEMENT_CHANNEL_ID tidak dikonfigurasi. Tidak dapat memulai forum forward.');
+  if (!config.announcementChannelId) {
+    console.warn('⚠️ ANNOUNCEMENT_CHANNEL_ID tidak dikonfigurasi. Tidak dapat memulai forum forward.');
     return;
   }
 
@@ -752,6 +768,7 @@ function stopForumForward() {
   forumForwardEnabled = false;
   forumForwardedPostIds.clear();
   forumForwardMessageId = null;
+  clearBroadcastMessageId();
   console.log('❌ Forum forward dinonaktifkan');
 }
 
@@ -781,6 +798,21 @@ async function handleButton(interaction) {
   }
 
   if (interaction.customId.startsWith('testimonial_beli_system:')) {
+    const forumId = interaction.customId.split(':')[1];
+    return interaction.reply({ content: `⚙️ Silakan lihat produk system di <#${forumId}>`, ephemeral: true });
+  }
+
+  if (interaction.customId.startsWith('broadcast_open_ticket:')) {
+    const channelId = interaction.customId.split(':')[1];
+    return interaction.reply({ content: `🎫 Silakan buka ticket di <#${channelId}>`, ephemeral: true });
+  }
+
+  if (interaction.customId.startsWith('broadcast_product_map:')) {
+    const forumId = interaction.customId.split(':')[1];
+    return interaction.reply({ content: `🗺️ Silakan lihat produk map di <#${forumId}>`, ephemeral: true });
+  }
+
+  if (interaction.customId.startsWith('broadcast_product_system:')) {
     const forumId = interaction.customId.split(':')[1];
     return interaction.reply({ content: `⚙️ Silakan lihat produk system di <#${forumId}>`, ephemeral: true });
   }
