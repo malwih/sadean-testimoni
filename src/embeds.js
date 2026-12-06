@@ -245,7 +245,7 @@ function publicTestimonialEmbed(
   if (openTicketChannelId) {
     buttons.addComponents(
       new ButtonBuilder()
-        .setLabel('OPEN TICKET')
+        .setLabel('ORDER NOW')
         .setStyle(ButtonStyle.Success)
         .setCustomId(`testimonial_open_ticket:${openTicketChannelId}`)
     );

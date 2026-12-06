@@ -620,7 +620,7 @@ async function sendBroadcastMessage() {
     }
 
     const newMessage = await channel.send({
-      content: '@everyone\n\n🛒 **MAU ORDER? GAS LANGSUNG!**\n\nKlik tombol **📩 OPEN TICKET** di atas untuk mulai order!\n\n✨ *Semua pemesanan melalui ticket, ya!*',
+      content: '@everyone\n\n🛒 **MAU ORDER? GAS LANGSUNG!**\n\nKlik tombol **📩 ORDER NOW** di atas untuk mulai order!\n\n✨ *Semua pemesanan melalui ticket, ya!*',
       allowedMentions: { parse: ['everyone'] },
     });
     broadcastMessageId = newMessage.id;
@@ -708,7 +708,7 @@ async function forwardForumPost() {
     if (config.openTicketChannelId) {
       buttons.addComponents(
         new ButtonBuilder()
-          .setLabel('OPEN TICKET')
+          .setLabel('ORDER NOW')
           .setStyle(ButtonStyle.Success)
           .setCustomId(`broadcast_open_ticket:${config.openTicketChannelId}`)
       );
