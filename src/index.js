@@ -256,6 +256,63 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 });
 
+client.on(Events.MessageCreate, async (message) => {
+  if (message.author.bot) return;
+  if (!config.publicChannelId) return;
+  if (message.channelId !== config.publicChannelId) return;
+  if (!config.staffRoleId) return;
+  if (!message.member || !message.member.roles.cache.has(config.staffRoleId)) return;
+
+  const imageAttachments = message.attachments.filter(attachment => 
+    attachment.contentType?.startsWith('image/')
+  );
+
+  if (imageAttachments.size === 0) return;
+  if (imageAttachments.size > 10) {
+    return message.reply({ content: '⚠️ Maksimal 10 gambar dalam satu pesan.', ephemeral: true });
+  }
+
+  try {
+    const attachments = [];
+    for (const attachment of imageAttachments.values()) {
+      try {
+        console.log(`⬇️ Downloading image ${attachment.name}...`);
+        const buffer = await downloadAttachment(attachment.url, attachment.name);
+        attachments.push({
+          attachment: buffer,
+          name: attachment.name,
+        });
+      } catch (error) {
+        console.error(`❌ Gagal mendownload ${attachment.name}:`, error.message);
+      }
+    }
+
+    await message.delete();
+    console.log(`🗑️ Pesan asli dari ${message.author.tag} dihapus.`);
+
+    const embed = new EmbedBuilder()
+      .setColor(0x57f287)
+      .setTitle('💚 Terima Kasih Telah Mempercayai Kami!')
+      .setDescription([
+        'Terima kasih sudah mempercayai produk kami! 🙏',
+        '',
+        'Berikut bukti transaksi yang valid dari pelanggan kami.',
+      ].join('\n'))
+      .setFooter({ text: `${BRAND} • Bukti Transaksi` })
+      .setTimestamp();
+
+    await message.channel.send({
+      content: '@everyone',
+      embeds: [embed],
+      files: attachments,
+      allowedMentions: { parse: ['everyone'] },
+    });
+    console.log(`✅ Bukti transaksi dari ${message.author.tag} diposting ulang.`);
+  } catch (error) {
+    console.error('❌ Gagal memproses bukti transaksi:', error.message);
+  }
+});
+
 client.on(Events.ChannelDelete, (channel) => {
   clearTicketTimer(channel.id);
   if (store.getTicket(channel.id)) {
