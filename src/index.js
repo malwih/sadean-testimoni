@@ -290,20 +290,71 @@ client.on(Events.MessageCreate, async (message) => {
     await message.delete();
     console.log(`🗑️ Pesan asli dari ${message.author.tag} dihapus.`);
 
-    const embed = new EmbedBuilder()
-      .setColor(0x57f287)
-      .setTitle('💚 Terima Kasih Telah Mempercayai Kami!')
-      .setDescription([
-        'Terima kasih sudah mempercayai produk kami! 🙏',
-        '',
-        'Berikut bukti transaksi yang valid dari pelanggan kami.',
-      ].join('\n'))
-      .setFooter({ text: `${BRAND} • Bukti Transaksi` })
-      .setTimestamp();
+    const embeds = [];
+    
+    if (attachments.length === 1) {
+      const embed = new EmbedBuilder()
+        .setColor(0x57f287)
+        .setTitle('💚 Terima Kasih Telah Mempercayai Kami!')
+        .setDescription([
+          'Terima kasih sudah mempercayai produk kami! 🙏',
+          '',
+          'Berikut bukti transaksi yang valid dari pelanggan kami.',
+        ].join('\n'))
+        .setImage(`attachment://${attachments[0].name}`)
+        .setFooter({ text: `${BRAND || 'DEV'} • Bukti Transaksi` })
+        .setTimestamp();
+      embeds.push(embed);
+    } else if (attachments.length > 1) {
+      for (let i = 0; i < attachments.length; i++) {
+        const embed = new EmbedBuilder()
+          .setColor(0x57f287)
+          .setTitle(i === 0 ? '💚 Terima Kasih Telah Mempercayai Kami!' : `Bukti Transaksi ${i + 1}`)
+          .setDescription(i === 0 ? [
+            'Terima kasih sudah mempercayai produk kami! 🙏',
+            '',
+            'Berikut bukti transaksi yang valid dari pelanggan kami.',
+          ].join('\n') : '')
+          .setImage(`attachment://${attachments[i].name}`)
+          .setFooter({ text: `${BRAND || 'DEV'} • Bukti Transaksi` })
+          .setTimestamp();
+        embeds.push(embed);
+      }
+    }
+
+    const buttons = new ActionRowBuilder();
+    
+    if (config.openTicketChannelId) {
+      buttons.addComponents(
+        new ButtonBuilder()
+          .setLabel('ORDER NOW')
+          .setStyle(ButtonStyle.Success)
+          .setCustomId(`testimonial_open_ticket:${config.openTicketChannelId}`)
+      );
+    }
+    
+    if (config.productMapForumId) {
+      buttons.addComponents(
+        new ButtonBuilder()
+          .setLabel('BELI MAP')
+          .setStyle(ButtonStyle.Danger)
+          .setCustomId(`testimonial_beli_map:${config.productMapForumId}`)
+      );
+    }
+    
+    if (config.productSystemForumId) {
+      buttons.addComponents(
+        new ButtonBuilder()
+          .setLabel('BELI SYSTEM')
+          .setStyle(ButtonStyle.Primary)
+          .setCustomId(`testimonial_beli_system:${config.productSystemForumId}`)
+      );
+    }
 
     await message.channel.send({
       content: '@everyone',
-      embeds: [embed],
+      embeds: embeds,
+      components: buttons.components.length > 0 ? [buttons] : [],
       files: attachments,
       allowedMentions: { parse: ['everyone'] },
     });
