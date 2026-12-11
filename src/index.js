@@ -89,6 +89,7 @@ const client = new Client({
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
+    GatewayIntentBits.GuildMembers,
   ],
 });
 
@@ -361,6 +362,55 @@ client.on(Events.MessageCreate, async (message) => {
     console.log(`✅ Bukti transaksi dari ${message.author.tag} diposting ulang.`);
   } catch (error) {
     console.error('❌ Gagal memproses bukti transaksi:', error.message);
+  }
+});
+
+client.on(Events.GuildMemberAdd, async (member) => {
+  if (member.guild.id !== config.guildId) return;
+  if (!config.openTicketChannelId) return;
+
+  try {
+    const openTicketChannel = await client.channels.fetch(config.openTicketChannelId).catch(() => null);
+    if (!openTicketChannel || !openTicketChannel.isTextBased() || !openTicketChannel.send) {
+      console.warn('⚠️ Channel open ticket tidak ditemukan atau bukan channel teks.');
+      return;
+    }
+
+    const embed = new EmbedBuilder()
+      .setColor(0x57f287)
+      .setTitle('👋 Selamat Datang!')
+      .setDescription([
+        `Halo <@${member.id}>! Selamat datang di server kami! 🎉`,
+        '',
+        'Untuk pembelian map, system, atau jasa lainnya, silakan klik tombol **ORDER NOW** di bawah untuk terhubung dengan Owner langsung.',
+      ].join('\n'))
+      .setFooter({ text: `${BRAND || 'DEV'} • Pesan ini akan hilang dalam 5 menit` })
+      .setTimestamp();
+
+    const buttons = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setLabel('ORDER NOW')
+        .setStyle(ButtonStyle.Success)
+        .setCustomId(`welcome_order_now:${config.openTicketChannelId}`)
+    );
+
+    const welcomeMessage = await openTicketChannel.send({
+      content: `<@${member.id}>`,
+      embeds: [embed],
+      components: [buttons],
+    });
+    console.log(`✅ Pesan welcome dikirim di open ticket channel untuk ${member.user.tag}`);
+
+    setTimeout(async () => {
+      try {
+        await welcomeMessage.delete();
+        console.log(`🗑️ Pesan welcome untuk ${member.user.tag} dihapus setelah 5 menit`);
+      } catch (error) {
+        console.error(`⚠️ Gagal menghapus pesan welcome untuk ${member.user.tag}:`, error.message);
+      }
+    }, 5 * 60 * 1000);
+  } catch (error) {
+    console.error('❌ Gagal mengirim pesan welcome:', error.message);
   }
 });
 
@@ -927,6 +977,11 @@ async function handleButton(interaction) {
   if (interaction.customId.startsWith('broadcast_product_system:')) {
     const forumId = interaction.customId.split(':')[1];
     return interaction.reply({ content: `⚙️ Silakan lihat produk system di <#${forumId}>`, ephemeral: true });
+  }
+
+  if (interaction.customId.startsWith('welcome_order_now:')) {
+    const channelId = interaction.customId.split(':')[1];
+    return interaction.reply({ content: `🎫 Silakan buka ticket di <#${channelId}>`, ephemeral: true });
   }
 
   if (interaction.customId.startsWith('ticket_send:')) {
