@@ -5,6 +5,7 @@ const {
   ButtonBuilder,
   ButtonStyle,
 } = require('discord.js');
+const { generateTestimonialImage } = require('./imageGenerator');
 
 const ORANGE = 0xF97316;
 const GREEN = 0x22C55E;
@@ -194,10 +195,8 @@ function closingEmbed(reason = 'Ticket ditutup.') {
 }
 
 // EMBED TESTIMONI PUBLIK
-// Rating dan Isi Testimoni dibuat berdampingan.
-// Nilai keduanya menggunakan inline code agar tampil
-// dalam kotak abu-abu seperti User ID.
-function publicTestimonialEmbed(
+// Rating dan Isi Testimoni digambar di atas background image
+async function publicTestimonialEmbed(
   ticket,
   user,
   openTicketChannelId = null,
@@ -206,16 +205,19 @@ function publicTestimonialEmbed(
 ) {
   const displayName = user.globalName || user.username;
 
-  const reviewText = truncate(
-    String(ticket.reviewText || '—')
-      .replace(/\s+/g, ' ')
-      .replace(/`/g, 'ˋ'),
-    900
-  );
+  const reviewText = String(ticket.reviewText || '—')
+    .replace(/\s+/g, ' ')
+    .replace(/`/g, 'ˋ');
 
-  const orderViaValue = openTicketChannelId
-    ? `<#${openTicketChannelId}>`
-    : 'Channel open-ticket';
+  // Generate testimonial image
+  let imageBuffer;
+  try {
+    imageBuffer = await generateTestimonialImage(user, reviewText, ticket.rating);
+  } catch (error) {
+    console.error('Error generating testimonial image:', error);
+    // Fallback to text if image generation fails
+    imageBuffer = null;
+  }
 
   const embed = new EmbedBuilder()
     .setColor(0x57f287)
@@ -223,22 +225,32 @@ function publicTestimonialEmbed(
     .setDescription([
       `👤 **${escapeMarkdown(displayName)}**`,
       '',
-      '```yaml',
-      `Testimoni : ${reviewText.replace(/\n/g, ' ')}`,
-      '```',
-      '',
-      `⭐ **Rating**           : \`${'⭐'.repeat(ticket.rating)} ${ticket.rating}/5\``,
-      `🆔 **User ID**          : \`${user.id}\``,
-      `📅 **Tanggal**          : **${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} WIB**`,
+      `🆔 **User ID** : \`${user.id}\``,
+      `📅 **Tanggal** : **${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} WIB**`,
       '',
       `💚 Terima kasih sudah mempercayai **${BRAND}**`,
       '🚀 Ditunggu order berikutnya yaa!',
     ].join('\n'))
-    .setThumbnail(user.displayAvatarURL({ size: 256 }))
     .setFooter({
       text: `Terverifikasi oleh staff • ${BRAND}`
     })
     .setTimestamp();
+
+  if (imageBuffer) {
+    embed.setImage('attachment://testimoni.png');
+  } else {
+    embed.setThumbnail(user.displayAvatarURL({ size: 256 }));
+    embed.addFields({
+      name: 'Testimoni',
+      value: truncate(reviewText, 1000),
+      inline: false,
+    });
+    embed.addFields({
+      name: 'Rating',
+      value: `${'⭐'.repeat(ticket.rating)} (${ticket.rating}/5)`,
+      inline: true,
+    });
+  }
 
   const buttons = new ActionRowBuilder();
   
@@ -269,7 +281,8 @@ function publicTestimonialEmbed(
     );
   }
 
-  return { embed, components: buttons.components.length > 0 ? [buttons] : [] };
+  const attachment = imageBuffer ? { attachment: imageBuffer, name: 'testimoni.png' } : null;
+  return { embed, components: buttons.components.length > 0 ? [buttons] : [], attachment };
 }
 
 function acceptedReviewEmbed(ticket, staffUser) {

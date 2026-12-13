@@ -1246,11 +1246,12 @@ async function handleModalSubmit(interaction) {
     }
 
     const buyer = await client.users.fetch(actualUserId);
-    const { embed: publicEmbed, components } = embeds.publicTestimonialEmbed(ticket, buyer, config.openTicketChannelId, config.productMapForumId, config.productSystemForumId);
+    const { embed: publicEmbed, components, attachment } = await embeds.publicTestimonialEmbed(ticket, buyer, config.openTicketChannelId, config.productMapForumId, config.productSystemForumId);
     await publicChannel.send({
       content: '@everyone',
       embeds: [publicEmbed],
       components: components,
+      files: attachment ? [attachment] : undefined,
       allowedMentions: { parse: ['everyone'] },
     });
 
@@ -1306,11 +1307,12 @@ async function handleStaffDecision(interaction, decision) {
       }
 
       const buyer = await client.users.fetch(ticket.actualUserId || ticket.userId);
-      const { embed: publicEmbed, components } = embeds.publicTestimonialEmbed(ticket, buyer, config.openTicketChannelId, config.productMapForumId, config.productSystemForumId);
+      const { embed: publicEmbed, components, attachment } = await embeds.publicTestimonialEmbed(ticket, buyer, config.openTicketChannelId, config.productMapForumId, config.productSystemForumId);
       publicMessage = await publicChannel.send({
         content: '@everyone',
         embeds: [publicEmbed],
         components: components,
+        files: attachment ? [attachment] : undefined,
         allowedMentions: { parse: ['everyone'] },
       });
     } catch (error) {
