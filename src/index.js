@@ -116,7 +116,7 @@ const FORUM_FORWARD_INTERVAL_MS = 30 * 60 * 1000;
 
 let dummyTestimoniEnabled = false;
 let dummyTestimoniTimer = null;
-const DUMMY_TESTIMONI_INTERVAL_MS = 30 * 60 * 1000;
+const DUMMY_TESTIMONI_INTERVAL_MS = 60 * 60 * 1000;
 
 const setupCommand = new SlashCommandBuilder()
   .setName('setup-testimoni')
@@ -173,7 +173,7 @@ const forumForwardDisableCommand = new SlashCommandBuilder()
 
 const dummyTestimoniEnableCommand = new SlashCommandBuilder()
   .setName('dummy-on')
-  .setDescription('Aktifkan testimoni dummy otomatis setiap 30 menit.')
+  .setDescription('Aktifkan testimoni dummy otomatis setiap 1 jam.')
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 
 const dummyTestimoniDisableCommand = new SlashCommandBuilder()
@@ -1041,7 +1041,7 @@ function startDummyTestimoni() {
       postDummyTestimoni();
     }
   }, DUMMY_TESTIMONI_INTERVAL_MS);
-  console.log('✅ Dummy testimoni diaktifkan (setiap 30 menit)');
+  console.log('✅ Dummy testimoni diaktifkan (setiap 1 jam)');
 }
 
 function stopDummyTestimoni() {
@@ -1060,7 +1060,7 @@ async function handleDummyTestimoniEnableCommand(interaction) {
 
   startDummyTestimoni();
   console.log('✅ Dummy testimoni diaktifkan oleh', interaction.user.tag);
-  return interaction.reply({ content: '✅ Testimoni dummy otomatis telah diaktifkan (setiap 30 menit).', ephemeral: true });
+  return interaction.reply({ content: '✅ Testimoni dummy otomatis telah diaktifkan (setiap 1 jam).', ephemeral: true });
 }
 
 async function handleDummyTestimoniDisableCommand(interaction) {
