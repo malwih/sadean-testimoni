@@ -24,6 +24,7 @@ const https = require('node:https');
 const fs = require('node:fs');
 const store = require('./store');
 const embeds = require('./embeds');
+const { mapTestimonials, clubKitTestimonials, systemTestimonials } = require('./testimonials');
 
 const BRAND = embeds.BRAND;
 const BROADCAST_MESSAGE_FILE = path.join(__dirname, 'broadcast_message_id.json');
@@ -82,6 +83,7 @@ const config = {
   announcementChannelId: process.env.ANNOUNCEMENT_CHANNEL_ID?.trim() || null,
   productMapForumId: process.env.PRODUCT_MAP_FORUM_ID?.trim() || null,
   productSystemForumId: process.env.PRODUCT_SYSTEM_FORUM_ID?.trim() || null,
+  dummyTestimoniServerId: process.env.DUMMY_TESTIMONI_SERVER_ID?.trim().split(',').map(id => id.trim()).filter(id => id) || [],
 };
 
 const client = new Client({
@@ -111,6 +113,10 @@ let forumForwardedPostIds = new Set();
 let forumForwardMessageId = loadBroadcastMessageId();
 let forumForwardTimer = null;
 const FORUM_FORWARD_INTERVAL_MS = 30 * 60 * 1000;
+
+let dummyTestimoniEnabled = false;
+let dummyTestimoniTimer = null;
+const DUMMY_TESTIMONI_INTERVAL_MS = 30 * 60 * 1000;
 
 const setupCommand = new SlashCommandBuilder()
   .setName('setup-testimoni')
@@ -165,13 +171,23 @@ const forumForwardDisableCommand = new SlashCommandBuilder()
   .setDescription('Nonaktifkan forward postingan forum.')
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 
+const dummyTestimoniEnableCommand = new SlashCommandBuilder()
+  .setName('dummy-on')
+  .setDescription('Aktifkan testimoni dummy otomatis setiap 30 menit.')
+  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
+
+const dummyTestimoniDisableCommand = new SlashCommandBuilder()
+  .setName('dummy-off')
+  .setDescription('Nonaktifkan testimoni dummy.')
+  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
+
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`✅ Login sebagai ${readyClient.user.tag}`);
 
   try {
     const rest = new REST({ version: '10' }).setToken(config.token);
     await rest.put(Routes.applicationGuildCommands(config.clientId, config.guildId), {
-      body: [setupCommand.toJSON(), testimoniCommand.toJSON(), untestimoniCommand.toJSON(), relayEnableCommand.toJSON(), relayDisableCommand.toJSON(), broadcastEnableCommand.toJSON(), broadcastDisableCommand.toJSON(), forumForwardEnableCommand.toJSON(), forumForwardDisableCommand.toJSON()],
+      body: [setupCommand.toJSON(), testimoniCommand.toJSON(), untestimoniCommand.toJSON(), relayEnableCommand.toJSON(), relayDisableCommand.toJSON(), broadcastEnableCommand.toJSON(), broadcastDisableCommand.toJSON(), forumForwardEnableCommand.toJSON(), forumForwardDisableCommand.toJSON(), dummyTestimoniEnableCommand.toJSON(), dummyTestimoniDisableCommand.toJSON()],
     });
     console.log('✅ Slash command berhasil didaftarkan.');
   } catch (error) {
@@ -228,6 +244,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
       if (interaction.commandName === 'forum-forward-disable') {
         await handleForumForwardDisableCommand(interaction);
+      }
+      if (interaction.commandName === 'dummy-on') {
+        await handleDummyTestimoniEnableCommand(interaction);
+      }
+      if (interaction.commandName === 'dummy-off') {
+        await handleDummyTestimoniDisableCommand(interaction);
       }
       return;
     }
@@ -924,6 +946,127 @@ function stopForumForward() {
   forumForwardMessageId = null;
   clearBroadcastMessageId();
   console.log('❌ Forum forward dinonaktifkan');
+}
+
+async function getRandomUserFromServer() {
+  if (!config.dummyTestimoniServerId || config.dummyTestimoniServerId.length === 0) {
+    console.warn('⚠️ DUMMY_TESTIMONI_SERVER_ID tidak dikonfigurasi.');
+    return null;
+  }
+
+  try {
+    const randomServerId = config.dummyTestimoniServerId[Math.floor(Math.random() * config.dummyTestimoniServerId.length)];
+    const guild = await client.guilds.fetch(randomServerId).catch(() => null);
+    if (!guild) {
+      console.warn(`⚠️ Server dummy testimoni ${randomServerId} tidak ditemukan.`);
+      return null;
+    }
+
+    const members = await guild.members.fetch();
+    const memberArray = Array.from(members.values());
+    const randomMember = memberArray[Math.floor(Math.random() * memberArray.length)];
+    
+    return randomMember.user;
+  } catch (error) {
+    console.error('❌ Gagal mengambil user random dari server:', error.message);
+    return null;
+  }
+}
+
+async function postDummyTestimoni() {
+  if (!config.publicChannelId) {
+    console.warn('⚠️ TESTIMONI_ORDER_CHANNEL_ID tidak dikonfigurasi. Dummy testimoni dihentikan.');
+    stopDummyTestimoni();
+    return;
+  }
+
+  const publicChannel = await client.channels.fetch(config.publicChannelId).catch(() => null);
+  if (!publicChannel || !publicChannel.isTextBased() || !publicChannel.send) {
+    console.warn('⚠️ Channel testimoni publik tidak ditemukan atau bukan channel teks. Dummy testimoni dihentikan.');
+    stopDummyTestimoni();
+    return;
+  }
+
+  const randomUser = await getRandomUserFromServer();
+  if (!randomUser) {
+    console.warn('⚠️ Gagal mengambil user random. Dummy testimoni dihentikan.');
+    stopDummyTestimoni();
+    return;
+  }
+
+  const categories = ['map', 'clubKit', 'system'];
+  const randomCategory = categories[Math.floor(Math.random() * categories.length)];
+  let messages;
+  if (randomCategory === 'map') {
+    messages = mapTestimonials;
+  } else if (randomCategory === 'clubKit') {
+    messages = clubKitTestimonials;
+  } else {
+    messages = systemTestimonials;
+  }
+  const randomMessage = messages[Math.floor(Math.random() * messages.length)];
+  const randomRating = Math.floor(Math.random() * 2) + 4; // 4 or 5
+
+  const dummyTicket = {
+    reviewText: randomMessage,
+    rating: randomRating,
+    guildId: config.guildId,
+  };
+
+  try {
+    const { embed: publicEmbed, components } = embeds.publicTestimonialEmbed(dummyTicket, randomUser, config.openTicketChannelId, config.productMapForumId, config.productSystemForumId);
+    await publicChannel.send({
+      content: '@everyone',
+      embeds: [publicEmbed],
+      components: components,
+      allowedMentions: { parse: ['everyone'] },
+    });
+    console.log(`✅ Dummy testimoni diposting (${randomCategory}, rating ${randomRating}) oleh ${randomUser.tag}`);
+  } catch (error) {
+    console.error('❌ Gagal memposting dummy testimoni:', error.message);
+  }
+}
+
+function startDummyTestimoni() {
+  if (dummyTestimoniTimer) return;
+  if (!config.dummyTestimoniServerId || config.dummyTestimoniServerId.length === 0 || !config.publicChannelId) {
+    console.warn('⚠️ DUMMY_TESTIMONI_SERVER_ID atau TESTIMONI_ORDER_CHANNEL_ID tidak dikonfigurasi. Tidak dapat memulai dummy testimoni.');
+    return;
+  }
+
+  dummyTestimoniEnabled = true;
+  postDummyTestimoni();
+  dummyTestimoniTimer = setInterval(() => {
+    if (dummyTestimoniEnabled) {
+      postDummyTestimoni();
+    }
+  }, DUMMY_TESTIMONI_INTERVAL_MS);
+  console.log('✅ Dummy testimoni diaktifkan (setiap 30 menit)');
+}
+
+function stopDummyTestimoni() {
+  if (dummyTestimoniTimer) {
+    clearInterval(dummyTestimoniTimer);
+    dummyTestimoniTimer = null;
+  }
+  dummyTestimoniEnabled = false;
+  console.log('❌ Dummy testimoni dinonaktifkan');
+}
+
+async function handleDummyTestimoniEnableCommand(interaction) {
+  if (!config.dummyTestimoniServerId || config.dummyTestimoniServerId.length === 0 || !config.publicChannelId) {
+    return interaction.reply({ content: 'DUMMY_TESTIMONI_SERVER_ID atau TESTIMONI_ORDER_CHANNEL_ID belum dikonfigurasi di `.env`.', ephemeral: true });
+  }
+
+  startDummyTestimoni();
+  console.log('✅ Dummy testimoni diaktifkan oleh', interaction.user.tag);
+  return interaction.reply({ content: '✅ Testimoni dummy otomatis telah diaktifkan (setiap 30 menit).', ephemeral: true });
+}
+
+async function handleDummyTestimoniDisableCommand(interaction) {
+  stopDummyTestimoni();
+  console.log('✅ Dummy testimoni dinonaktifkan oleh', interaction.user.tag);
+  return interaction.reply({ content: '✅ Testimoni dummy telah dinonaktifkan.', ephemeral: true });
 }
 
 async function handleButton(interaction) {
